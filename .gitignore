@@ -11,6 +11,7 @@ bun.lockb
 dist/
 build/
 out/
+*.tsbuildinfo
 
 # Env / secrets
 .env
