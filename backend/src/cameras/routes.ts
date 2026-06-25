@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { sql } from "../db/client.ts";
-import { requireAuth, type AuthVars } from "../auth/middleware.ts";
-import type { Camera } from "../types.ts";
+import { requireAuth, requireWorker, type AuthVars } from "../auth/middleware.ts";
+import type { Camera, CameraStatus } from "../types.ts";
 
 export const cameraRoutes = new Hono<{ Variables: AuthVars }>();
 
@@ -125,4 +125,45 @@ cameraRoutes.post("/:id/stop", async (c) => {
   `;
   if (!row) return c.json({ error: "not found" }, 404);
   return c.json(toCamera(row));
+});
+
+// ---- Worker-facing internal router (shared-secret protected) ----
+// The worker reconciles against this: it reads the desired state of every camera
+// and reports the actual runtime status back.
+export const internalCameraRoutes = new Hono();
+internalCameraRoutes.use("*", requireWorker);
+
+// List all cameras with the fields the worker needs to run pipelines.
+internalCameraRoutes.get("/cameras", async (c) => {
+  const rows = await sql`
+    SELECT id, user_id, name, rtsp_url, enabled, status FROM cameras ORDER BY created_at
+  `;
+  return c.json(
+    rows.map((r: Record<string, unknown>) => ({
+      id: r.id as string,
+      userId: r.user_id as string,
+      name: r.name as string,
+      rtspUrl: r.rtsp_url as string,
+      enabled: r.enabled as boolean,
+      // 'connecting' or 'live' means the user wants this camera running.
+      desiredRunning: r.status === "connecting" || r.status === "live",
+      status: r.status as CameraStatus,
+    })),
+  );
+});
+
+// Worker reports the actual runtime status of a camera.
+internalCameraRoutes.post("/cameras/:id/status", async (c) => {
+  const id = c.req.param("id");
+  const body = (await c.req.json().catch(() => ({}))) as { status?: string };
+  const allowed: CameraStatus[] = ["stopped", "connecting", "live", "error"];
+  if (!allowed.includes(body.status as CameraStatus)) {
+    return c.json({ error: "invalid status" }, 400);
+  }
+  const [row] = await sql`
+    UPDATE cameras SET status = ${body.status}, updated_at = now()
+    WHERE id = ${id} RETURNING id, status
+  `;
+  if (!row) return c.json({ error: "not found" }, 404);
+  return c.json({ id: row.id, status: row.status });
 });

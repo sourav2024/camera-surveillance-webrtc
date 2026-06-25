@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Camera } from "../lib/types.ts";
+import type { Camera, CameraStatus } from "../lib/types.ts";
 
 const WORKER_URL = import.meta.env.VITE_WORKER_URL ?? "http://localhost:8080";
 
@@ -9,11 +9,17 @@ type PlayState = "idle" | "connecting" | "playing" | "error";
 // POST an SDP offer to the worker, apply the SDP answer, render the track.
 // While the camera is stopped (or the worker is unreachable) it shows a
 // placeholder instead of a video element.
-export function VideoStream({ camera }: { camera: Camera }) {
+export function VideoStream({
+  camera,
+  status,
+}: {
+  camera: Camera;
+  status: CameraStatus;
+}) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [play, setPlay] = useState<PlayState>("idle");
 
-  const running = camera.status === "live" || camera.status === "connecting";
+  const running = status === "live" || status === "connecting";
 
   useEffect(() => {
     if (!running) {

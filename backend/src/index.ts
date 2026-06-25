@@ -6,7 +6,7 @@ import { verify } from "hono/jwt";
 import type { WSContext } from "hono/ws";
 import { config } from "./config.ts";
 import { authRoutes } from "./auth/routes.ts";
-import { cameraRoutes } from "./cameras/routes.ts";
+import { cameraRoutes, internalCameraRoutes } from "./cameras/routes.ts";
 import { alertRoutes, internalRoutes } from "./alerts/routes.ts";
 import { addClient, removeClient } from "./ws/hub.ts";
 
@@ -22,6 +22,7 @@ app.route("/auth", authRoutes);
 app.route("/cameras", cameraRoutes);
 app.route("/alerts", alertRoutes);
 app.route("/internal", internalRoutes);
+app.route("/internal", internalCameraRoutes);
 
 // Authenticated WebSocket. Browsers cannot set headers on a WS handshake, so the
 // JWT is passed as a query param: /ws?token=<jwt>. Clients are scoped per-user.

@@ -29,7 +29,10 @@ export function CameraTile({
   onEdit,
   onDelete,
 }: Props) {
-  const running = camera.status === "live" || camera.status === "connecting";
+  // Prefer the live status from realtime stats when present; fall back to the
+  // last-known status from the REST payload.
+  const status = stats?.status ?? camera.status;
+  const running = status === "live" || status === "connecting";
 
   const cameraAlerts = useMemo(
     () => alerts.filter((a) => a.cameraId === camera.id),
@@ -39,10 +42,8 @@ export function CameraTile({
   return (
     <div className="tile">
       <div className="tile-video">
-        <VideoStream camera={camera} />
-        <span className={`badge badge-${camera.status}`}>
-          {STATUS_LABEL[camera.status]}
-        </span>
+        <VideoStream camera={camera} status={status} />
+        <span className={`badge badge-${status}`}>{STATUS_LABEL[status]}</span>
       </div>
 
       <div className="tile-body">
