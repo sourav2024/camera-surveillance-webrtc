@@ -4,6 +4,17 @@ import {
   RTCPeerConnection,
   RtpPacket,
 } from "werift";
+import { config } from "./config.ts";
+
+// ICE options for reaching media from outside a container. Empty in local dev.
+function peerConfig(): ConstructorParameters<typeof RTCPeerConnection>[0] {
+  const opts: Record<string, unknown> = {};
+  if (config.iceHostIp) opts.iceAdditionalHostAddresses = [config.iceHostIp];
+  if (config.icePortMin && config.icePortMax) {
+    opts.icePortRange = [config.icePortMin, config.icePortMax];
+  }
+  return opts;
+}
 
 interface CameraMedia {
   track: MediaStreamTrack;
@@ -51,7 +62,7 @@ class MediaHub {
     const media = this.cameras.get(cameraId);
     if (!media) return null;
 
-    const pc = new RTCPeerConnection();
+    const pc = new RTCPeerConnection(peerConfig());
     pc.addTransceiver(media.track, { direction: "sendonly" });
 
     pc.connectionStateChange.subscribe((state) => {

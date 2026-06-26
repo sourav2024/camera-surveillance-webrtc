@@ -36,10 +36,13 @@ export class CameraPipeline {
     console.log(`[pipeline:${this.camera.id}] starting (${this.camera.rtspUrl})`);
     await backend.reportStatus(this.camera.id, "connecting");
 
-    await this.probeDimensions();
+    // Register the WebRTC track + start ffmpeg immediately so media is available
+    // right away. Probe source dimensions in the background (only used to scale
+    // detection boxes back to source pixels).
     this.startEncoder();
     this.startDecoderAndDetect();
     this.startStats();
+    this.probeDimensions().catch(() => {});
   }
 
   // Best-effort source resolution probe so detection boxes map to real pixels.

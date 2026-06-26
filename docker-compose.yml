@@ -1,0 +1,94 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vms
+      POSTGRES_PASSWORD: vms
+      POSTGRES_DB: vms
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vms -d vms"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgres://vms:vms@postgres:5432/vms
+      JWT_SECRET: ${JWT_SECRET:-dev-super-secret-change-me}
+      WORKER_TOKEN: ${WORKER_TOKEN:-dev-worker-token-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+
+  worker:
+    build: ./worker
+    environment:
+      WORKER_PORT: 8080
+      BACKEND_URL: http://backend:3001
+      WORKER_TOKEN: ${WORKER_TOKEN:-dev-worker-token-change-me}
+      # Host IP the browser uses to reach WebRTC media. 127.0.0.1 works for a
+      # browser on the same machine; set to your LAN IP for remote access.
+      ICE_HOST_IP: ${ICE_HOST_IP:-127.0.0.1}
+      ICE_PORT_MIN: 40000
+      ICE_PORT_MAX: 40010
+    depends_on:
+      - backend
+    ports:
+      - "8080:8080"
+      - "40000-40010:40000-40010/udp"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3001}
+        VITE_WORKER_URL: ${VITE_WORKER_URL:-http://localhost:8080}
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+  # --- Optional local RTSP test source (no real camera needed) ---
+  # Enable with:  docker compose --profile test up
+  # Then add a camera with rtsp://mediamtx:8554/test
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    profiles: ["test"]
+    ports:
+      - "8554:8554"
+
+  test-publisher:
+    image: linuxserver/ffmpeg:latest
+    profiles: ["test"]
+    depends_on:
+      - mediamtx
+    entrypoint:
+      - ffmpeg
+      - "-re"
+      - "-stream_loop"
+      - "-1"
+      - "-f"
+      - "lavfi"
+      - "-i"
+      - "testsrc=size=640x480:rate=15"
+      - "-c:v"
+      - "libx264"
+      - "-preset"
+      - "ultrafast"
+      - "-tune"
+      - "zerolatency"
+      - "-pix_fmt"
+      - "yuv420p"
+      - "-f"
+      - "rtsp"
+      - "rtsp://mediamtx:8554/test"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
